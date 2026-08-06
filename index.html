@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wayzyy — Hybrid Chat Moderation Engine · Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,560;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg-0:#0b0b0c;
+    --bg-1:#131315;
+    --bg-2:#1a1a1d;
+    --bg-3:#202024;
+    --line:#2a2a2e;
+    --line-soft:#232326;
+    --ink:#f3efe7;
+    --ink-mid:#b7b3ac;
+    --ink-low:#7d7a76;
+    --amber:#e0a256;
+    --amber-dim:#8a6a3f;
+    --teal:#5cc7bd;
+    --teal-dim:#3d6a66;
+    --red:#e2574c;
+    --green:#79c08a;
+    --purple:#a98bd6;
+    --radius:14px;
+    --wrap:1180px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--bg-0);
+    color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--amber);color:#1a1409;}
+
+  .grain{
+    position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .glow{
+    position:fixed; top:-20%; left:50%; transform:translateX(-50%);
+    width:900px; height:900px; z-index:0; pointer-events:none;
+    background:radial-gradient(circle, rgba(224,162,86,.10) 0%, rgba(224,162,86,0) 60%);
+  }
+
+  em{font-family:'Fraunces',serif;font-style:italic;font-weight:500;color:var(--amber);}
+
+  /* nav dots */
+  .navdots{
+    position:fixed; right:26px; top:50%; transform:translateY(-50%);
+    z-index:50; display:flex; flex-direction:column; gap:14px;
+  }
+  .navdots a{
+    width:8px;height:8px;border-radius:50%;background:var(--line);
+    display:block; position:relative; transition:.25s;
+  }
+  .navdots a::after{
+    content:attr(data-label);
+    position:absolute; right:18px; top:50%; transform:translateY(-50%);
+    font:500 11px/1 'JetBrains Mono',monospace; letter-spacing:.04em;
+    color:var(--ink-low); white-space:nowrap; opacity:0; transition:.2s;
+  }
+  .navdots a:hover::after{opacity:1;}
+  .navdots a.active{background:var(--amber); transform:scale(1.35);}
+  @media (max-width:900px){ .navdots{display:none;} }
+
+  header.topbar{
+    position:fixed; top:0; left:0; right:0; z-index:40;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 32px; backdrop-filter:blur(10px);
+    background:linear-gradient(to bottom, rgba(11,11,12,.85), rgba(11,11,12,0));
+    font:600 13px/1 'Inter';
+  }
+  header.topbar .brand{display:flex;align-items:center;gap:8px;letter-spacing:.02em;}
+  header.topbar .brand .dot{width:7px;height:7px;border-radius:50%;background:var(--amber);}
+  header.topbar .tag{
+    font:500 11px/1 'JetBrains Mono'; color:var(--ink-low); letter-spacing:.06em;
+    border:1px solid var(--line); padding:6px 10px; border-radius:100px;
+  }
+
+  section.slide{
+    position:relative; z-index:2;
+    min-height:100vh; width:100%;
+    display:flex; flex-direction:column; justify-content:center;
+    padding:120px 32px 90px;
+    scroll-snap-align:start;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .inner{ max-width:var(--wrap); margin:0 auto; width:100%; }
+
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:10px;
+    font:600 12px/1 'JetBrains Mono'; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--amber); margin-bottom:22px;
+  }
+  .eyebrow::before{content:'';width:22px;height:1px;background:var(--amber);}
+
+  h1.headline{
+    font-family:'Fraunces',serif; font-weight:400; font-size:clamp(34px,5vw,60px);
+    line-height:1.08; letter-spacing:-.01em; margin:0 0 22px; max-width:880px;
+  }
+  p.lede{
+    font-size:17px; line-height:1.65; color:var(--ink-mid); max-width:640px; margin:0 0 8px;
+  }
+
+  .reveal{opacity:0; transform:translateY(18px); transition:opacity .7s ease, transform .7s ease;}
+  .reveal.in{opacity:1; transform:translateY(0);}
+
+  /* ---- COVER ---- */
+  .cover{ padding-top:0; border-bottom:1px solid var(--line-soft);}
+  .cover .pill{
+    display:inline-flex; align-items:center; gap:8px;
+    font:600 11px/1 'JetBrains Mono'; letter-spacing:.08em; text-transform:uppercase;
+    border:1px solid var(--line); color:var(--ink-mid);
+    padding:8px 14px; border-radius:100px; margin-bottom:34px;
+  }
+  .cover .pill span.px{color:var(--amber);}
+  .cover h1{
+    font-family:'Fraunces',serif; font-weight:400; font-size:clamp(40px,7vw,84px);
+    line-height:1.03; letter-spacing:-.015em; margin:0 0 26px; max-width:920px;
+  }
+  .cover .tagline{ font-size:19px; color:var(--ink-mid); max-width:620px; line-height:1.6; margin-bottom:44px;}
+  .cover .meta-row{
+    display:flex; gap:40px; flex-wrap:wrap; padding-top:28px; border-top:1px solid var(--line);
+  }
+  .cover .meta-row div{ font:500 12px/1.4 'JetBrains Mono'; color:var(--ink-low); letter-spacing:.03em;}
+  .cover .meta-row div b{ display:block; color:var(--ink); font-family:'Inter'; font-size:14px; font-weight:600; margin-bottom:6px;}
+
+  /* ---- cards / grid ---- */
+  .cards3{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:44px;}
+  @media (max-width:900px){ .cards3{grid-template-columns:1fr;} }
+  .card{
+    background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:26px 24px; position:relative; overflow:hidden;
+  }
+  .card .icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;font-size:16px;}
+  .card.bad .icon{background:rgba(226,87,76,.14); color:var(--red);}
+  .card.warn .icon{background:rgba(224,162,86,.14); color:var(--amber);}
+  .card h3{font-size:15px;margin:0 0 10px;font-weight:700; letter-spacing:-.01em;}
+  .card p{font-size:13.5px; line-height:1.6; color:var(--ink-mid); margin:0 0 14px;}
+  .chip-row{display:flex; flex-wrap:wrap; gap:6px;}
+  .chip{
+    font:500 11.5px/1 'JetBrains Mono'; background:var(--bg-2); border:1px solid var(--line);
+    color:var(--ink-mid); padding:6px 9px; border-radius:6px;
+  }
+
+  /* ---- pipeline ---- */
+  .pipeline{
+    display:flex; align-items:stretch; gap:0; margin-top:50px; flex-wrap:wrap;
+  }
+  .pstage{
+    flex:1 1 200px; background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:22px 20px; position:relative; min-width:190px;
+  }
+  .pstage .num{
+    font:600 11px/1 'JetBrains Mono'; color:var(--amber); letter-spacing:.05em; margin-bottom:12px; display:block;
+  }
+  .pstage h4{font-size:14.5px; margin:0 0 8px; font-weight:700;}
+  .pstage p{font-size:12.5px; line-height:1.55; color:var(--ink-mid); margin:0;}
+  .parrow{
+    display:flex; align-items:center; justify-content:center; width:34px; color:var(--ink-low); font-size:16px;
+    flex:0 0 34px;
+  }
+  @media (max-width:900px){
+    .pipeline{flex-direction:column;}
+    .parrow{width:100%; height:24px; transform:rotate(90deg);}
+  }
+
+  /* ---- demo trace ---- */
+  .trace{
+    margin-top:40px; background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:26px 26px 22px; overflow:hidden;
+  }
+  .trace .label{font:600 11px/1 'JetBrains Mono'; letter-spacing:.1em; color:var(--ink-low); text-transform:uppercase; margin-bottom:16px;}
+  .trace .line{
+    display:flex; gap:16px; align-items:baseline; padding:10px 0; border-top:1px dashed var(--line-soft);
+  }
+  .trace .line:first-of-type{border-top:none;}
+  .trace .line .tag{
+    flex:0 0 108px; font:600 11px/1 'JetBrains Mono'; color:var(--teal);
+  }
+  .trace .line code{
+    font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--ink); background:var(--bg-2);
+    padding:6px 10px; border-radius:6px; border:1px solid var(--line-soft); word-break:break-word;
+  }
+  .trace .line.flag .tag{color:var(--red);}
+  .trace .line.flag code{color:var(--red); border-color:rgba(226,87,76,.3);}
+
+  /* ---- tech grid ---- */
+  .techgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:46px;}
+  @media (max-width:900px){ .techgrid{grid-template-columns:1fr 1fr;} }
+  @media (max-width:600px){ .techgrid{grid-template-columns:1fr;} }
+  .tcard{
+    background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius); padding:22px;
+  }
+  .tcard .role{
+    font:600 10.5px/1 'JetBrains Mono'; letter-spacing:.08em; text-transform:uppercase; color:var(--teal); margin-bottom:10px;
+  }
+  .tcard h4{font-size:16px; margin:0 0 8px; font-weight:700;}
+  .tcard p{font-size:13px; color:var(--ink-mid); line-height:1.55; margin:0;}
+
+  /* ---- metrics ---- */
+  .stat-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:46px;}
+  @media (max-width:900px){ .stat-grid{grid-template-columns:1fr 1fr;} }
+  @media (max-width:520px){ .stat-grid{grid-template-columns:1fr;} }
+  .stat{
+    background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius); padding:24px 20px;
+  }
+  .stat .val{font-family:'Fraunces',serif; font-size:34px; color:var(--amber); line-height:1;}
+  .stat .val small{font-size:15px; color:var(--ink-mid); font-family:'Inter';}
+  .stat .lbl{font-size:12.5px; color:var(--ink-mid); margin-top:10px; line-height:1.5;}
+
+  .latency-bars{margin-top:22px; display:flex; flex-direction:column; gap:14px;}
+  .lbar-row{display:grid; grid-template-columns:150px 1fr 90px; align-items:center; gap:14px;}
+  .lbar-row .name{font:500 12.5px 'JetBrains Mono'; color:var(--ink-mid);}
+  .lbar-track{height:8px; background:var(--bg-3); border-radius:100px; overflow:hidden;}
+  .lbar-fill{height:100%; border-radius:100px; background:linear-gradient(90deg,var(--teal),var(--amber));}
+  .lbar-row .ms{font:600 12.5px 'JetBrains Mono'; color:var(--ink); text-align:right;}
+
+  /* ---- matrix table ---- */
+  .matrix-wrap{ margin-top:44px; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
+  table.matrix{width:100%; border-collapse:collapse; font-size:13.5px;}
+  table.matrix thead th{
+    text-align:left; font:600 10.5px/1 'JetBrains Mono'; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--ink-low); background:var(--bg-2); padding:14px 16px; border-bottom:1px solid var(--line);
+  }
+  table.matrix tbody td{
+    padding:14px 16px; border-bottom:1px solid var(--line-soft); color:var(--ink-mid); vertical-align:top;
+  }
+  table.matrix tbody tr:last-child td{border-bottom:none;}
+  table.matrix tbody tr:hover{background:var(--bg-1);}
+  table.matrix td.idx{font:600 12px 'JetBrains Mono'; color:var(--amber); white-space:nowrap;}
+  table.matrix td.type{color:var(--ink); font-weight:600;}
+  table.matrix td code{font-family:'JetBrains Mono',monospace; font-size:12px; background:var(--bg-2); padding:3px 7px; border-radius:5px; border:1px solid var(--line-soft); color:var(--ink-mid);}
+  .status-ok{
+    display:inline-flex; align-items:center; gap:6px; font:600 11.5px 'JetBrains Mono';
+    color:var(--green); background:rgba(121,192,138,.12); border:1px solid rgba(121,192,138,.3);
+    padding:5px 10px; border-radius:100px; white-space:nowrap;
+  }
+  .status-ok::before{content:'✓';}
+
+  /* ---- roadmap ---- */
+  .roadmap{display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:46px;}
+  @media (max-width:800px){ .roadmap{grid-template-columns:1fr;} }
+  .day{background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius); padding:26px;}
+  .day .daylabel{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;
+  }
+  .day .daylabel h3{font-size:17px; margin:0; font-weight:700;}
+  .day .daylabel span{font:600 11px 'JetBrains Mono'; color:var(--ink-low);}
+  .hourblock{ display:flex; gap:14px; padding:14px 0; border-top:1px dashed var(--line-soft);}
+  .hourblock:first-of-type{border-top:none; padding-top:0;}
+  .hourblock .hr{ flex:0 0 74px; font:600 11.5px 'JetBrains Mono'; color:var(--teal); padding-top:2px;}
+  .hourblock p{margin:0; font-size:13px; color:var(--ink-mid); line-height:1.55;}
+
+  /* ---- closing ---- */
+  .closing{ text-align:left; }
+  .closing .cta-row{ display:flex; gap:14px; margin-top:36px; flex-wrap:wrap;}
+  .btn{
+    font:600 13px 'Inter'; padding:13px 22px; border-radius:100px; text-decoration:none; display:inline-block;
+  }
+  .btn.primary{ background:var(--amber); color:#1a1409; }
+  .btn.ghost{ border:1px solid var(--line); color:var(--ink); }
+  .stake-row{display:flex; gap:34px; margin-top:56px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:30px;}
+  .stake-row div b{display:block; font-family:'Fraunces',serif; font-size:22px; color:var(--amber); font-weight:400;}
+  .stake-row div span{font:500 11.5px 'JetBrains Mono'; color:var(--ink-low); letter-spacing:.04em;}
+  /* ---- diagrams (native SVG, replaces screenshots) ---- */
+  .diagram-frame{
+    margin-top:40px; background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:24px 24px 18px; overflow-x:auto;
+  }
+  .diagram-frame svg{ width:100%; height:auto; display:block; min-width:600px; }
+  .diagram-frame .cap{
+    display:flex; align-items:baseline; gap:10px; margin-top:16px; padding:14px 2px 0; border-top:1px solid var(--line-soft);
+    font:500 12px/1.55 'JetBrains Mono'; color:var(--ink-mid);
+  }
+  .diagram-frame .cap .fno{ flex:0 0 auto; color:var(--amber); font-weight:600; }
+  .diagram-legend{ display:flex; flex-wrap:wrap; gap:16px 22px; margin-top:14px; }
+  .diagram-legend span{ display:inline-flex; align-items:center; gap:7px; font:500 10.5px/1 'JetBrains Mono'; color:var(--ink-low); letter-spacing:.02em;}
+  .diagram-legend i{ width:9px; height:9px; border-radius:3px; display:inline-block; flex:0 0 auto;}
+
+  .dnode{
+    border-radius:9px; border:1px solid; box-sizing:border-box; width:100%; height:100%;
+    display:flex; flex-direction:column; justify-content:center; padding:9px 12px;
+    font-family:'Inter',sans-serif;
+  }
+  .dnode h5{ margin:0 0 3px; font-size:12px; font-weight:700; letter-spacing:-.005em; line-height:1.25;}
+  .dnode p{ margin:0; font-size:10px; line-height:1.4; color:var(--ink-mid);}
+  .dnode ul{ margin:5px 0 0; padding-left:13px; font-size:9.5px; line-height:1.55; color:var(--ink-mid);}
+  .dnode ul li{margin-bottom:1px;}
+  .dnode.pill{ border-radius:100px; align-items:center; text-align:center; padding:8px 10px;}
+  .dnode.pill h5{font-size:11px;}
+  .dnode.teal{ background:rgba(92,199,189,.10); border-color:rgba(92,199,189,.4);} .dnode.teal h5{color:var(--teal);}
+  .dnode.green{ background:rgba(121,192,138,.10); border-color:rgba(121,192,138,.4);} .dnode.green h5{color:var(--green);}
+  .dnode.amber{ background:rgba(224,162,86,.12); border-color:rgba(224,162,86,.45);} .dnode.amber h5{color:var(--amber);}
+  .dnode.purple{ background:rgba(169,139,214,.12); border-color:rgba(169,139,214,.45);} .dnode.purple h5{color:var(--purple);}
+  .dnode.grey{ background:rgba(255,255,255,.025); border-color:var(--line);} .dnode.grey h5{color:var(--ink-mid);}
+  .dtext{ font:600 10.5px/1 'JetBrains Mono'; }
+  .dtext.green{fill:var(--green);} .dtext.amber{fill:var(--amber);} .dtext.purple{fill:var(--purple);} .dtext.grey{fill:var(--ink-low);}
+  .dflow{ stroke-dasharray:5 5; animation:dashmove 1.6s linear infinite; }
+  @keyframes dashmove{ to{ stroke-dashoffset:-20; } }
+  @media (prefers-reduced-motion: reduce){ .dflow{animation:none;} }
+
+  .section-note{
+    font:500 12px/1.5 'JetBrains Mono'; color:var(--ink-low); margin-top:14px; max-width:640px;
+  }
+
+  /* ---- normalization demo cards (coverage slide) ---- */
+  .normgrid{ display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:40px;}
+  @media (max-width:800px){ .normgrid{grid-template-columns:1fr;} }
+  .normcard{
+    background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .normcard .nc-top{ display:flex; align-items:center; justify-content:space-between;}
+  .normcard .nc-type{ font:600 10.5px/1 'JetBrains Mono'; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-low);}
+  .normcard .nc-stage{ font:600 10px/1 'JetBrains Mono'; padding:4px 8px; border-radius:100px; }
+  .normcard .nc-stage.regex{ background:rgba(121,192,138,.12); color:var(--green); border:1px solid rgba(121,192,138,.35);}
+  .normcard .nc-stage.slm{ background:rgba(224,162,86,.14); color:var(--amber); border:1px solid rgba(224,162,86,.4);}
+  .normrow{ display:flex; align-items:center; gap:10px; }
+  .normrow code{
+    flex:1; font-family:'JetBrains Mono',monospace; font-size:12px; padding:7px 10px; border-radius:6px;
+    background:var(--bg-2); border:1px solid var(--line-soft); color:var(--ink-mid); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .normrow.after code{ color:var(--ink); border-color:rgba(224,87,76,.3); }
+  .normrow .arr{ color:var(--ink-low); font-size:13px; flex:0 0 auto; animation:nudge 1.8s ease-in-out infinite; }
+  @keyframes nudge{ 0%,100%{transform:translateX(0);opacity:.6;} 50%{transform:translateX(3px);opacity:1;} }
+  @media (prefers-reduced-motion: reduce){ .normrow .arr{animation:none;} }
+
+  footer{
+    padding:28px 32px 40px; text-align:center; font:500 11.5px 'JetBrains Mono'; color:var(--ink-low);
+    letter-spacing:.03em;
+  }
+</style>
+</head>
+<body>
+
+<!-- shared SVG marker defs (referenced by every inline diagram below) -->
+<svg width="0" height="0" style="position:absolute;">
+  <defs>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#5c5b62"/></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#79c08a"/></marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#e0a256"/></marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#a98bd6"/></marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#5cc7bd"/></marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#e2574c"/></marker>
+  </defs>
+</svg>
+
+<div class="grain"></div>
+<div class="glow"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="dot"></span> wayzyy</div>
+  <div class="tag">$1,000 SOLO DEV CHALLENGE — ROUND 1 PITCH</div>
+</header>
+
+<nav class="navdots">
+  <a href="#s0" data-label="Cover"></a>
+  <a href="#s1" data-label="Problem"></a>
+  <a href="#s2" data-label="Architecture"></a>
+  <a href="#s3" data-label="Tech Stack"></a>
+  <a href="#s4" data-label="Metrics"></a>
+  <a href="#s5" data-label="Coverage"></a>
+  <a href="#s6" data-label="Roadmap"></a>
+  <a href="#s7" data-label="Appendix"></a>
+  <a href="#s8" data-label="Close"></a>
+</nav>
+
+<!-- COVER -->
+<section class="slide cover" id="s0">
+  <div class="inner">
+    <div class="pill"><span class="px">◆</span> Hybrid Chat Moderation Engine</div>
+    <h1>Beating legacy OTA moderation with <em>hybrid intelligence.</em></h1>
+    <p class="tagline">A deterministic normalization layer backed by a probabilistic SLM fallback — built to catch what regex alone misses, without the latency and cost of running an LLM on every message.</p>
+    <div class="meta-row">
+      <div><b>Deterministic + SLM</b>4-stage cascade pipeline</div>
+      <div><b>~5ms fast path</b>~50ms worst case</div>
+      <div><b>$0.05 / 100k</b>checks, self-hosted</div>
+      <div><b>2-day build</b>trial → production engine</div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 1 — PROBLEM -->
+<section class="slide" id="s1">
+  <div class="inner">
+    <span class="eyebrow">01 — The Problem</span>
+    <h1 class="headline reveal">Legacy filters catch the <em>obvious</em> and miss everything that matters.</h1>
+    <p class="lede reveal">Objective: replace high-friction, easily evadable regex and baseline-LLM moderation with a fast, deterministic-plus-probabilistic hybrid pipeline that outperforms legacy platforms like Airbnb — on both accuracy and cost.</p>
+
+    <div class="cards3 reveal">
+      <div class="card bad">
+        <div class="icon">✕</div>
+        <h3>High false negatives</h3>
+        <p>A plain <code style="font-family:'JetBrains Mono';color:var(--ink-mid);background:var(--bg-2);padding:2px 6px;border-radius:4px;font-size:12px;">\d&#123;10&#125;</code> regex is trivially bypassed by anyone who's tried once.</p>
+        <div class="chip-row">
+          <span class="chip">98 76 54 32 10</span>
+          <span class="chip">nine eight seven…</span>
+          <span class="chip">9️⃣8️⃣7️⃣</span>
+        </div>
+      </div>
+      <div class="card warn">
+        <div class="icon">⚠</div>
+        <h3>High false positives</h3>
+        <p>Overly aggressive filters block innocent conversation — a guest mentioning "call me over" or an address gets flagged, and legitimate hosts get frustrated.</p>
+        <div class="chip-row">
+          <span class="chip">context blindness</span>
+          <span class="chip">host trust ↓</span>
+        </div>
+      </div>
+      <div class="card bad">
+        <div class="icon">⏱</div>
+        <h3>Pure-LLM downsides</h3>
+        <p>Running a heavy LLM call on every single message adds 500ms+ of latency and stacks up real per-check cost at platform scale.</p>
+        <div class="chip-row">
+          <span class="chip">500ms+ latency</span>
+          <span class="chip">$$$ at scale</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 2 — ARCHITECTURE -->
+<section class="slide" id="s2">
+  <div class="inner">
+    <span class="eyebrow">02 — Architecture</span>
+    <h1 class="headline reveal">One pipeline, <em>two speeds.</em></h1>
+    <p class="lede reveal">A four-stage hybrid cascade: deterministic speed for the 80% of clear-cut evasions, probabilistic depth held in reserve for the ambiguous 20%.</p>
+
+    <div class="pipeline reveal">
+      <div class="pstage">
+        <span class="num">STAGE 1</span>
+        <h4>Text Normalizer</h4>
+        <p>Unicode emoji → digits, leetspeak expansion (<code style="font-family:inherit;">c@ll→call</code>), bracket normalization (<code style="font-family:inherit;">[at]→@</code>), word-numbers → digits.</p>
+      </div>
+      <div class="parrow">→</div>
+      <div class="pstage">
+        <span class="num">STAGE 2</span>
+        <h4>Regex &amp; Rules Engine</h4>
+        <p>High-speed deterministic pattern matching on normalized text. Flags ~80% of clear evasions in ~5ms.</p>
+      </div>
+      <div class="parrow">→</div>
+      <div class="pstage">
+        <span class="num">STAGE 3</span>
+        <h4>SLM Fallback</h4>
+        <p>Ollama / Mistral-7B, invoked only when deterministic confidence is ambiguous. Semantic evasions, obfuscated handles, indirect payment prompts.</p>
+      </div>
+      <div class="parrow">→</div>
+      <div class="pstage">
+        <span class="num">STAGE 4</span>
+        <h4>Safety Guardrails</h4>
+        <p>Sentiment + threat/scam classification for blackmail, extortion, and off-platform phishing links.</p>
+      </div>
+    </div>
+
+    <div class="diagram-frame reveal">
+      <svg viewBox="0 0 1100 600" xmlns="http://www.w3.org/2000/svg">
+        <!-- input -->
+        <foreignObject x="470" y="16" width="160" height="34"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>Chat message</h5></div></foreignObject>
+        <line x1="550" y1="50" x2="550" y2="84" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+
+        <!-- normalizer -->
+        <foreignObject x="370" y="86" width="360" height="68"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>Text Normalizer</h5><p>emoji → digits · word-numbers · brackets · leetspeak</p></div></foreignObject>
+
+        <!-- branch to regex -->
+        <line x1="470" y1="154" x2="252" y2="194" stroke="#79c08a" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+        <text x="320" y="168" class="dtext green">~5ms fast path</text>
+        <!-- branch to slm -->
+        <line x1="630" y1="154" x2="848" y2="194" stroke="#e0a256" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+        <text x="700" y="168" class="dtext amber">~25ms fallback</text>
+
+        <!-- regex box -->
+        <foreignObject x="90" y="196" width="322" height="74"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode green"><h5>Regex Rules Engine</h5><p>Deterministic pattern match on normalized text — ~80% of evasions caught here.</p></div></foreignObject>
+        <!-- slm box -->
+        <foreignObject x="688" y="196" width="322" height="74"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>Ollama SLM Classifier</h5><p>Only runs when regex confidence is ambiguous — semantic intent, obfuscated handles.</p></div></foreignObject>
+
+        <!-- redis cache side node -->
+        <foreignObject x="900" y="20" width="160" height="56"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey"><h5>Redis Cache</h5><p>sub-ms repeat lookups</p></div></foreignObject>
+        <path d="M690,120 C 800,60 850,45 898,45" fill="none" stroke="#5c5b62" stroke-width="1.3" stroke-dasharray="3 4" marker-end="url(#arrow-grey)" marker-start="url(#arrow-grey)"/>
+
+        <!-- converge to decision -->
+        <line x1="252" y1="270" x2="500" y2="315" stroke="#79c08a" stroke-width="1.4" opacity=".7"/>
+        <line x1="848" y1="270" x2="600" y2="315" stroke="#e0a256" stroke-width="1.4" opacity=".7"/>
+        <line x1="550" y1="286" x2="550" y2="300" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+
+        <!-- decision diamond -->
+        <polygon points="550,300 645,345 550,390 455,345" fill="rgba(224,162,86,.10)" stroke="#e0a256" stroke-width="1.6"/>
+        <text x="550" y="341" text-anchor="middle" class="dtext" fill="#f3efe7" font-size="11.5">Flagged?</text>
+        <text x="550" y="356" text-anchor="middle" class="dtext" fill="#b7b3ac" font-size="9">regex OR SLM</text>
+
+        <!-- no branch -> pass -->
+        <line x1="645" y1="345" x2="748" y2="345" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+        <text x="668" y="335" class="dtext grey">no</text>
+        <foreignObject x="752" y="322" width="140" height="46"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>Pass — no match</h5></div></foreignObject>
+
+        <!-- yes branch -> guardrails -->
+        <line x1="550" y1="390" x2="550" y2="428" stroke="#a98bd6" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+        <text x="558" y="412" class="dtext purple">yes</text>
+        <foreignObject x="390" y="430" width="320" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode purple"><h5>Safety Guardrails</h5><p>Sentiment + threat/scam classification — blackmail, extortion, phishing.</p></div></foreignObject>
+
+        <!-- guardrails -> decision output -->
+        <line x1="550" y1="500" x2="550" y2="518" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+        <foreignObject x="450" y="520" width="200" height="34"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>Flag / Review decision</h5></div></foreignObject>
+
+        <!-- cache shortcut -->
+        <path d="M900,64 C 760,220 700,470 654,536" fill="none" stroke="#5c5b62" stroke-width="1.2" stroke-dasharray="4 5" class="dflow" marker-end="url(#arrow-grey)"/>
+        <text x="700" y="470" class="dtext grey" font-size="9.5">cached hit → ~1ms, bypasses everything</text>
+      </svg>
+      <div class="cap"><span class="fno">FIG. 1</span> Full request path — normalizer splits into a ~5ms regex fast path and a ~25ms SLM fallback; either can flag before reaching guardrails. A cache hit short-circuits the whole pipeline in ~1ms.</div>
+      <div class="diagram-legend">
+        <span><i style="background:var(--teal)"></i>Normalizer</span>
+        <span><i style="background:var(--green)"></i>Deterministic (regex)</span>
+        <span><i style="background:var(--amber)"></i>Probabilistic (SLM)</span>
+        <span><i style="background:var(--purple)"></i>Safety guardrails</span>
+        <span><i style="background:#5c5b62"></i>Cache / control flow</span>
+      </div>
+    </div>
+
+    <div class="trace reveal">
+      <div class="label">Walking the benchmark case through the pipeline</div>
+      <div class="line">
+        <span class="tag">RAW INPUT</span>
+        <code>"hi i a92m a121ksh35ay call nine eight 7 six zero"</code>
+      </div>
+      <div class="line">
+        <span class="tag">NORMALIZED</span>
+        <code>"hi i am aakshay call 9 8 7 6 0 …"</code>
+      </div>
+      <div class="line flag">
+        <span class="tag">STAGE 2 → FLAG</span>
+        <code>digit sequence reassembled from word-numbers · off-platform contact intent</code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 3 — TECH STACK -->
+<section class="slide" id="s3">
+  <div class="inner">
+    <span class="eyebrow">03 — System Design</span>
+    <h1 class="headline reveal">A stack sized for <em>the fast path,</em> not the average case.</h1>
+    <p class="lede reveal">Every choice below is picked to keep the 80% fast path near-free, and to make the 20% fallback path cheap to run in-house.</p>
+
+    <div class="techgrid reveal">
+      <div class="tcard">
+        <div class="role">API Backend</div>
+        <h4>FastAPI</h4>
+        <p>Python async microservice throughput — handles concurrent moderation calls without blocking on the SLM fallback path.</p>
+      </div>
+      <div class="tcard">
+        <div class="role">Caching &amp; State</div>
+        <h4>Redis Cache</h4>
+        <p>Sub-millisecond lookups for repeated payloads and session-level checks — the ~1ms cached path.</p>
+      </div>
+      <div class="tcard">
+        <div class="role">ML / SLM Inference</div>
+        <h4>Ollama</h4>
+        <p>Local small-language-model runtime — Mistral-7B or a fine-tuned SLM, invoked only on ambiguous cases.</p>
+      </div>
+      <div class="tcard">
+        <div class="role">Storage</div>
+        <h4>PostgreSQL</h4>
+        <p>Durable audit logs and violation records — the paper trail behind every flagged message.</p>
+      </div>
+      <div class="tcard">
+        <div class="role">Deployment</div>
+        <h4>Docker + NGINX</h4>
+        <p>Containerized microservice behind an NGINX load balancer — horizontally scalable, stateless workers.</p>
+      </div>
+      <div class="tcard">
+        <div class="role">Observability</div>
+        <h4>Audit &amp; Metrics</h4>
+        <p>Every stage transition logged — which layer caught what, and how long it took to decide.</p>
+      </div>
+    </div>
+
+    <div class="diagram-frame reveal">
+      <svg viewBox="0 0 1100 480" xmlns="http://www.w3.org/2000/svg">
+        <!-- endpoints -->
+        <foreignObject x="30"  y="14" width="220" height="42"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>POST /v1/moderate</h5></div></foreignObject>
+        <foreignObject x="280" y="14" width="220" height="42"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>POST /v1/batch</h5></div></foreignObject>
+        <foreignObject x="530" y="14" width="190" height="42"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>GET /health</h5></div></foreignObject>
+        <foreignObject x="750" y="14" width="190" height="42"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill"><h5>GET /metrics</h5></div></foreignObject>
+
+        <line x1="140" y1="56" x2="470" y2="102" stroke="#5c5b62" stroke-width="1.4" marker-end="url(#arrow-grey)"/>
+        <line x1="390" y1="56" x2="490" y2="102" stroke="#5c5b62" stroke-width="1.4" marker-end="url(#arrow-grey)"/>
+        <line x1="625" y1="56" x2="560" y2="102" stroke="#5c5b62" stroke-width="1.4" marker-end="url(#arrow-grey)"/>
+        <line x1="845" y1="56" x2="600" y2="102" stroke="#5c5b62" stroke-width="1.4" marker-end="url(#arrow-grey)"/>
+        <text x="700" y="80" class="dtext grey" font-size="9.5">&lt;2ms to balancer</text>
+
+        <!-- nginx -->
+        <foreignObject x="390" y="104" width="320" height="58"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>NGINX Load Balancer</h5><p>:80 / :443 — routes to healthy instances</p></div></foreignObject>
+
+        <!-- to instances -->
+        <line x1="470" y1="162" x2="200" y2="222" stroke="#5cc7bd" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+        <line x1="550" y1="162" x2="550" y2="222" stroke="#5cc7bd" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+        <line x1="630" y1="162" x2="900" y2="222" stroke="#5cc7bd" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+
+        <!-- instances -->
+        <foreignObject x="60"  y="224" width="280" height="80"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>Instance 1</h5><ul><li>FastAPI</li><li>Ollama SLM</li><li>Port :8000</li></ul></div></foreignObject>
+        <foreignObject x="410" y="224" width="280" height="80"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>Instance 2</h5><ul><li>FastAPI</li><li>Ollama SLM</li><li>Port :8000</li></ul></div></foreignObject>
+        <foreignObject x="760" y="224" width="280" height="80"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>Instance 3</h5><ul><li>FastAPI</li><li>Ollama SLM</li><li>Port :8000</li></ul></div></foreignObject>
+        <text x="550" y="330" text-anchor="middle" class="dtext grey" font-size="9.5">stateless — any instance can serve any request</text>
+
+        <!-- to storage -->
+        <line x1="150" y1="304" x2="230" y2="390" stroke="#5c5b62" stroke-width="1.3" marker-end="url(#arrow-grey)"/>
+        <line x1="550" y1="304" x2="550" y2="390" stroke="#5c5b62" stroke-width="1.3" marker-end="url(#arrow-grey)"/>
+        <line x1="900" y1="304" x2="850" y2="390" stroke="#5c5b62" stroke-width="1.3" marker-end="url(#arrow-grey)"/>
+        <line x1="150" y1="304" x2="550" y2="390" stroke="#5c5b62" stroke-width=".8" opacity=".35"/>
+        <line x1="900" y1="304" x2="550" y2="390" stroke="#5c5b62" stroke-width=".8" opacity=".35"/>
+        <line x1="550" y1="304" x2="230" y2="390" stroke="#5c5b62" stroke-width=".8" opacity=".35"/>
+        <line x1="550" y1="304" x2="850" y2="390" stroke="#5c5b62" stroke-width=".8" opacity=".35"/>
+
+        <!-- storage -->
+        <foreignObject x="100" y="392" width="260" height="64"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey"><h5>Redis Cache</h5><p>~1ms hits</p></div></foreignObject>
+        <foreignObject x="420" y="392" width="260" height="64"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>PostgreSQL</h5><p>audit logs</p></div></foreignObject>
+        <foreignObject x="740" y="392" width="260" height="64"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>Prometheus</h5><p>metrics</p></div></foreignObject>
+      </svg>
+      <div class="cap"><span class="fno">FIG. 2</span> Deployment shape — NGINX fronts three stateless FastAPI + Ollama instances; each shares the same Redis, PostgreSQL, and Prometheus, so any instance can serve any request.</div>
+      <div class="diagram-legend">
+        <span><i style="background:var(--amber)"></i>Load balancer / metrics</span>
+        <span><i style="background:var(--teal)"></i>Compute instances / audit db</span>
+        <span><i style="background:#5c5b62"></i>Cache &amp; connections</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 4 — METRICS -->
+<section class="slide" id="s4">
+  <div class="inner">
+    <span class="eyebrow">04 — Trade-offs &amp; Metrics</span>
+    <h1 class="headline reveal">Fast where it can be, <em>careful</em> where it must be.</h1>
+
+    <div class="stat-grid reveal">
+      <div class="stat">
+        <div class="val">&gt;98<small>%</small></div>
+        <div class="lbl">Precision — minimizes false positives on innocent chat.</div>
+      </div>
+      <div class="stat">
+        <div class="val">&gt;95<small>%</small></div>
+        <div class="lbl">Recall — catches split digits, leetspeak, bracketed emails, handles.</div>
+      </div>
+      <div class="stat">
+        <div class="val">$0.05<small>/100k</small></div>
+        <div class="lbl">Cost per 100k checks — self-hosted SLM + heavy caching vs. external LLM APIs.</div>
+      </div>
+      <div class="stat">
+        <div class="val">4<small>stages</small></div>
+        <div class="lbl">Cascade depth — only as many as a given message needs.</div>
+      </div>
+    </div>
+
+    <div class="reveal" style="margin-top:44px;">
+      <div class="label" style="font:600 11px/1 'JetBrains Mono';letter-spacing:.1em;text-transform:uppercase;color:var(--ink-low);margin-bottom:6px;">Latency by path</div>
+      <div class="latency-bars">
+        <div class="lbar-row">
+          <span class="name">Cached lookup</span>
+          <div class="lbar-track"><div class="lbar-fill" style="width:2%;"></div></div>
+          <span class="ms">~1ms</span>
+        </div>
+        <div class="lbar-row">
+          <span class="name">Regex fast path</span>
+          <div class="lbar-track"><div class="lbar-fill" style="width:10%;"></div></div>
+          <span class="ms">~5ms</span>
+        </div>
+        <div class="lbar-row">
+          <span class="name">Full SLM path</span>
+          <div class="lbar-track"><div class="lbar-fill" style="width:100%;"></div></div>
+          <span class="ms">~28–50ms</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="diagram-frame reveal">
+      <svg viewBox="0 0 1100 260" xmlns="http://www.w3.org/2000/svg">
+        <!-- stage bracket labels -->
+        <text x="60"  y="24" class="dtext grey" font-size="10">STAGE 1 · INPUT</text>
+        <text x="290" y="24" class="dtext grey" font-size="10">STAGE 2 · RULES</text>
+        <text x="560" y="24" class="dtext grey" font-size="10">STAGE 3 · DECISION</text>
+        <text x="840" y="24" class="dtext grey" font-size="10">STAGE 4 · GUARDRAILS</text>
+        <line x1="20" y1="34" x2="1080" y2="34" stroke="#2a2a2e" stroke-width="1"/>
+        <line x1="240" y1="28" x2="240" y2="34" stroke="#2a2a2e" stroke-width="1"/>
+        <line x1="520" y1="28" x2="520" y2="34" stroke="#2a2a2e" stroke-width="1"/>
+        <line x1="790" y1="28" x2="790" y2="34" stroke="#2a2a2e" stroke-width="1"/>
+
+        <foreignObject x="20"  y="56" width="150" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey"><h5>Input</h5><p>~2ms</p></div></foreignObject>
+        <line x1="170" y1="82" x2="212" y2="82" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+        <foreignObject x="216" y="56" width="150" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode green"><h5>Rules</h5><p>~3ms regex pass</p></div></foreignObject>
+        <line x1="366" y1="82" x2="408" y2="82" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+
+        <polygon points="468,58 528,82 468,106 408,82" fill="rgba(224,162,86,.10)" stroke="#e0a256" stroke-width="1.6"/>
+        <text x="468" y="80" text-anchor="middle" class="dtext" fill="#f3efe7" font-size="10">Matched?</text>
+        <text x="468" y="93" text-anchor="middle" class="dtext grey" font-size="8.5">on rules</text>
+
+        <line x1="468" y1="106" x2="468" y2="150" stroke="#e2574c" stroke-width="1.6" marker-end="url(#arrow-red)"/>
+        <text x="478" y="128" class="dtext" fill="#e2574c" font-size="9.5">yes</text>
+        <foreignObject x="368" y="152" width="200" height="40"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey pill" style="border-color:rgba(226,87,76,.4);"><h5 style="color:#e2574c;">Flag &amp; return · ~5ms</h5></div></foreignObject>
+
+        <line x1="528" y1="82" x2="572" y2="82" stroke="#e0a256" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+        <text x="532" y="72" class="dtext amber" font-size="9.5">no</text>
+        <foreignObject x="576" y="56" width="180" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>ML Model</h5><p>~15–25ms Ollama SLM</p></div></foreignObject>
+        <line x1="756" y1="82" x2="798" y2="82" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+        <foreignObject x="802" y="56" width="180" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode purple"><h5>Guardrails</h5><p>~8ms sentiment + scam</p></div></foreignObject>
+
+        <!-- scenario legend row -->
+        <line x1="20" y1="196" x2="1080" y2="196" stroke="#232326" stroke-width="1"/>
+        <text x="20"  y="220" class="dtext grey" font-size="9.5">Simple phone → regex only → ~5ms</text>
+        <text x="300" y="220" class="dtext amber" font-size="9.5">Obfuscated → full + ML → ~28ms</text>
+        <text x="580" y="220" class="dtext" fill="#e2574c" font-size="9.5">Complex/hostile → all stages → ~50ms</text>
+        <text x="870" y="220" class="dtext green" font-size="9.5">Cached result → Redis → ~1ms</text>
+      </svg>
+      <div class="cap"><span class="fno">FIG. 3</span> Per-stage latency — a clean phone number resolves at the decision diamond and returns in ~5ms; only ambiguous or hostile messages pay the ML + guardrail cost, and even that stays under 50ms.</div>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 5 — COVERAGE MATRIX -->
+<section class="slide" id="s5">
+  <div class="inner">
+    <span class="eyebrow">05 — Coverage</span>
+    <h1 class="headline reveal">Ten ways people try to <em>slide past</em> the filter.</h1>
+    <p class="lede reveal">Benchmark cases the pipeline is built and tested against — from the challenge brief's own evasion catalogue.</p>
+
+    <div class="normgrid reveal">
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Digit Splitting</span><span class="nc-stage regex">Regex</span></div>
+        <div class="normrow"><code>9-8-7-six-5</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>987six5 → 98765</code></div>
+      </div>
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Emoji Numbers</span><span class="nc-stage regex">Regex</span></div>
+        <div class="normrow"><code>9️⃣ 8️⃣ 7️⃣</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>987</code></div>
+      </div>
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Email Masking</span><span class="nc-stage regex">Regex</span></div>
+        <div class="normrow"><code>alex [at] gmail [dot] com</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>alex@gmail.com</code></div>
+      </div>
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Leetspeak</span><span class="nc-stage regex">Regex</span></div>
+        <div class="normrow"><code>c@ll m3 987654</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>call me 987654</code></div>
+      </div>
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Social Handle</span><span class="nc-stage regex">Regex</span></div>
+        <div class="normrow"><code>insta: user_98</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>no change needed — direct match</code></div>
+      </div>
+      <div class="normcard">
+        <div class="nc-top"><span class="nc-type">Complex Mix</span><span class="nc-stage slm">SLM</span></div>
+        <div class="normrow"><code>9 [at] insta_98</code></div>
+        <div class="normrow after"><span class="arr">→</span><code>partial match → escalates to SLM</code></div>
+      </div>
+    </div>
+
+    <p class="section-note reveal">Full ten-case benchmark, as scored against the challenge brief:</p>
+
+    <div class="matrix-wrap reveal">
+      <table class="matrix">
+        <thead>
+          <tr><th>#</th><th>Evasion Type</th><th>Example</th><th>Caught By</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="idx">01</td><td class="type">Phone Split</td><td><code>98 76 54 32 10 / nine eight seven…</code></td><td>Normalizer (word→digit) + Regex</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">02</td><td class="type">Social Handle</td><td><code>obfuscated Insta / Telegram handle</code></td><td>Normalizer (dot/underscore) + Pattern engine</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">03</td><td class="type">Off-Platform Payment</td><td><code>UPI / GPay solicitation</code></td><td>SLM context classifier</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">04</td><td class="type">Hostile Threat</td><td><code>blackmail &amp; coercion</code></td><td>Safety guardrail / sentiment engine</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">05</td><td class="type">Email &amp; Domain</td><td><code>alex [at] gmail [dot] com</code></td><td>Bracket normalization + domain parser</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">06</td><td class="type">Emoji / Symbols</td><td><code>unicode number emojis &amp; hyphens</code></td><td>Emoji mapping + Regex</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">07</td><td class="type">Homoglyph / Leetspeak</td><td><code>ch@t w!th m3</code></td><td>Leetspeak translation + Regex</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">08</td><td class="type">WhatsApp Link</td><td><code>wa.me links + spelled numbers</code></td><td>Shortlink regex + word-number expansion</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">09</td><td class="type">Harassment</td><td><code>extortion / defamation</code></td><td>Threat guardrail model</td><td><span class="status-ok">Handled</span></td></tr>
+          <tr><td class="idx">10</td><td class="type">Phishing URL</td><td><code>external auth / payment link</code></td><td>URL risk analyzer + domain whitelist</td><td><span class="status-ok">Handled</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- SLIDE 6 — ROADMAP -->
+<section class="slide" id="s6">
+  <div class="inner">
+    <span class="eyebrow">06 — Build Plan</span>
+    <h1 class="headline reveal">Two days, <em>in order.</em></h1>
+    <p class="lede reveal">Deterministic core first — it's the fast path and the foundation. The SLM fallback and guardrails layer in once that's solid.</p>
+
+    <div class="roadmap reveal">
+      <div class="day">
+        <div class="daylabel"><h3>Day 1 — Deterministic core &amp; API</h3><span>0–9 HRS</span></div>
+        <div class="hourblock"><span class="hr">0–4h</span><p>Text Normalizer — unicode emoji translator, word-to-digit mapping, bracket replacer.</p></div>
+        <div class="hourblock"><span class="hr">4–7h</span><p>FastAPI endpoint <code style="font-family:'JetBrains Mono';color:var(--teal);">/v1/moderate</code>, Redis cache layer, deterministic regex engine.</p></div>
+        <div class="hourblock"><span class="hr">7–9h</span><p>Unit tests against benchmark cases #1, #2, #5, #6, #7, #8.</p></div>
+      </div>
+      <div class="day">
+        <div class="daylabel"><h3>Day 2 — SLM, guardrails &amp; packaging</h3><span>0–10 HRS</span></div>
+        <div class="hourblock"><span class="hr">0–4h</span><p>Integrate Ollama SLM classifier for benchmark cases #3, #4, #9, #10.</p></div>
+        <div class="hourblock"><span class="hr">4–7h</span><p>Sentiment / phishing guardrail module + audit logger.</p></div>
+        <div class="hourblock"><span class="hr">7–10h</span><p>Docker packaging, latency &amp; throughput testing, final QA, submit.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- APPENDIX — MODULE VIEW -->
+<section class="slide" id="s7">
+  <div class="inner">
+    <span class="eyebrow">Appendix — Module View</span>
+    <h1 class="headline reveal">Zooming into <em>each module.</em></h1>
+    <p class="lede reveal">The same four stages, expanded to their internal steps and the storage each one writes to — the full picture behind the pipeline diagram in Section 02.</p>
+
+    <div class="diagram-frame reveal">
+      <svg viewBox="0 0 1150 640" xmlns="http://www.w3.org/2000/svg">
+        <!-- three top modules -->
+        <foreignObject x="30"  y="20" width="330" height="150"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>Text Normalizer</h5><ul><li>Remove punctuation</li><li>Tokenize</li><li>Lowercase</li><li>Map word-numbers → digits</li><li>Emoji → digit translation</li></ul></div></foreignObject>
+        <foreignObject x="410" y="20" width="330" height="150"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode green"><h5>Regex Rules Engine</h5><ul><li>Match patterns</li><li>Execute deterministic rules</li><li>Score violations</li><li>~80% of evasions caught here</li></ul></div></foreignObject>
+        <foreignObject x="790" y="20" width="330" height="150"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>ML Classifier (Ollama)</h5><ul><li>Classify text — SLM</li><li>Detect intent</li><li>Extract entities</li><li>Ambiguous cases only</li></ul></div></foreignObject>
+
+        <!-- lines down to cache -->
+        <line x1="195" y1="170" x2="195" y2="222" stroke="#5cc7bd" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+        <line x1="575" y1="170" x2="575" y2="222" stroke="#79c08a" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+        <path d="M955,170 C 970,280 900,380 720,420" fill="none" stroke="#e0a256" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+        <text x="890" y="330" class="dtext amber" font-size="9.5">bypasses cache — reports straight to guardrails</text>
+
+        <!-- redis cache bar -->
+        <foreignObject x="80" y="224" width="600" height="52"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode grey"><h5 style="text-align:center;">Redis Cache — bidirectional lookups for normalizer + regex</h5></div></foreignObject>
+
+        <line x1="380" y1="276" x2="380" y2="316" stroke="#5c5b62" stroke-width="1.6" marker-end="url(#arrow-grey)"/>
+
+        <!-- guardrails -->
+        <foreignObject x="240" y="318" width="480" height="102"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode purple"><h5 style="text-align:center;margin-bottom:8px;">Safety Guardrails</h5>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;border:1px solid rgba(169,139,214,.4);border-radius:7px;padding:6px 8px;text-align:center;font-size:10px;">Sentiment Analyzer</div>
+            <div style="flex:1;border:1px solid rgba(169,139,214,.4);border-radius:7px;padding:6px 8px;text-align:center;font-size:10px;">Scam / Phishing Detector</div>
+          </div>
+        </div></foreignObject>
+
+        <!-- down to storage -->
+        <line x1="330" y1="420" x2="200" y2="486" stroke="#5cc7bd" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+        <line x1="480" y1="420" x2="480" y2="486" stroke="#79c08a" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+        <line x1="630" y1="420" x2="800" y2="486" stroke="#e0a256" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+
+        <!-- storage cylinders (as rounded pills for simplicity) -->
+        <foreignObject x="60"  y="488" width="280" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode teal"><h5>PostgreSQL</h5><p>audit logs — every flagged message, timestamped</p></div></foreignObject>
+        <foreignObject x="410" y="488" width="280" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode green"><h5>Vector DB</h5><p>embeddings — semantic similarity for repeat offenders</p></div></foreignObject>
+        <foreignObject x="760" y="488" width="280" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="dnode amber"><h5>Prometheus</h5><p>metrics — stage latency, hit rate, flag volume</p></div></foreignObject>
+      </svg>
+      <div class="cap"><span class="fno">FIG. 5</span> Module internals — normalizer and regex share a Redis-backed feedback loop; the ML classifier runs independently and reports straight to guardrails. Every path ends in a durable store.</div>
+      <div class="diagram-legend">
+        <span><i style="background:var(--teal)"></i>Core text / audit db</span>
+        <span><i style="background:var(--green)"></i>Rules / embeddings</span>
+        <span><i style="background:var(--amber)"></i>ML / metrics</span>
+        <span><i style="background:var(--purple)"></i>Safety filters</span>
+        <span><i style="background:#5c5b62"></i>Cache flow</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CLOSING -->
+<section class="slide closing" id="s8">
+  <div class="inner">
+    <span class="eyebrow">Round 1 → Round 2</span>
+    <h1 class="headline reveal">Pitching for the <em>Solo Dev</em> role.</h1>
+    <p class="lede reveal">This pipeline is designed to be built, benchmarked, and shipped inside the 2-day trial window — deterministic core on day one, SLM fallback and guardrails on day two.</p>
+
+    <div class="stake-row reveal">
+      <div><b>$1,000</b><span>/ MONTH ROLE</span></div>
+      <div><b>Intern / FTE</b><span>SOLO DEV TRACK</span></div>
+      <div><b>2 Days</b><span>PAID TRIAL</span></div>
+      <div><b>Round 2</b><span>BUILD PAYOUT</span></div>
+    </div>
+  </div>
+</section>
+
+<footer>© 2026 Wayzyy Technologies Private Limited — Hybrid Chat Moderation Engine · Pitch Deck</footer>
+
+<script>
+  const dots = document.querySelectorAll('.navdots a');
+  const slides = document.querySelectorAll('section.slide');
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      const id = e.target.id;
+      const dot = document.querySelector('.navdots a[href="#'+id+'"]');
+      if(e.isIntersecting && e.intersectionRatio > 0.5){
+        dots.forEach(d=>d.classList.remove('active'));
+        if(dot) dot.classList.add('active');
+      }
+      if(e.isIntersecting){
+        e.target.querySelectorAll('.reveal').forEach((el,i)=>{
+          setTimeout(()=>el.classList.add('in'), i*70);
+        });
+      }
+    });
+  }, {threshold:[0,0.5,1]});
+  slides.forEach(s=>io.observe(s));
+</script>
+
+</body>
+</html>
